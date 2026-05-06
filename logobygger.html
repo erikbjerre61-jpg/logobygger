@@ -253,7 +253,8 @@ uiC.addEventListener('touchstart', e => {
         const h = getHandleHit(sel, p.x, p.y);
         if (h) {
           ts = { mode: 'handle', handle: h, s: sel,
-                 p0: p, a0: sel.angle, w0: sel.w, h0: sel.h };
+                 p0: p, a0: sel.angle, w0: sel.w, h0: sel.h,
+                 sx0: sel.x, sy0: sel.y };
           return;
         }
       }
@@ -307,15 +308,26 @@ uiC.addEventListener('touchmove', e => {
     if (ts.handle === 'rot') {
       s.angle = Math.atan2(p.y - s.y, p.x - s.x) + Math.PI/2;
     } else {
-      // Skalér: konverter til local coords
-      const cos = Math.cos(-s.angle), sin = Math.sin(-s.angle);
-      const dx = p.x - s.x, dy = p.y - s.y;
-      const lx = Math.abs(dx*cos - dy*sin);
-      const ly = Math.abs(dx*sin + dy*cos);
-      if (['br','bl','tr','tl'].includes(ts.handle)) {
-        s.w = Math.max(20, lx * 2);
-        s.h = Math.max(20, ly * 2);
-      }
+      // Skalér fra modsat hjørne – det modsatte hjørne forbliver på plads
+      const cos = Math.cos(s.angle), sin = Math.sin(s.angle);
+      const hw0 = ts.w0/2, hh0 = ts.h0/2;
+      // Modsat hjørnes local koordinater
+      const oppLX = { 'br': -hw0, 'bl': hw0, 'tr': -hw0, 'tl': hw0 }[ts.handle];
+      const oppLY = { 'br': -hh0, 'bl': -hh0, 'tr': hh0,  'tl': hh0 }[ts.handle];
+      // Modsat hjørne i world-koordinater (låst fast)
+      const oppWX = ts.sx0 + oppLX*cos - oppLY*sin;
+      const oppWY = ts.sy0 + oppLX*sin + oppLY*cos;
+      // Touch-punkt konverteret til local koordinater relativt til låst hjørne
+      const dx = p.x - oppWX, dy = p.y - oppWY;
+      const lx = dx*cos + dy*sin;
+      const ly = -dx*sin + dy*cos;
+      const newW = Math.max(20, Math.abs(lx));
+      const newH = Math.max(20, Math.abs(ly));
+      s.w = newW;
+      s.h = newH;
+      // Nyt midtpunkt: halvvejs mellem låst hjørne og det trukne hjørne
+      s.x = oppWX + (newW/2 * Math.sign(lx))*cos - (newH/2 * Math.sign(ly))*sin;
+      s.y = oppWY + (newW/2 * Math.sign(lx))*sin + (newH/2 * Math.sign(ly))*cos;
     }
     drawShapes();
 
